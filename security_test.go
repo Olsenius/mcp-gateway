@@ -271,3 +271,22 @@ func TestRequestCaptureConcurrentSnapshot(t *testing.T) {
 		t.Fatal("captured prefix changed")
 	}
 }
+
+func TestLoopbackRedirectAnyPort(t *testing.T) {
+	reg := []string{"http://localhost:53000/callback", "https://app.example/cb"}
+	cases := map[string]bool{
+		"http://localhost:53000/callback":    true,
+		"http://localhost:62020/callback":    true,
+		"http://localhost/callback":          true,
+		"http://localhost:62020/other":       false,
+		"http://127.0.0.1:62020/callback":    false,
+		"http://localhost:62020/callback?x":  false,
+		"https://app.example:8443/cb":        false,
+		"http://evil.example:53000/callback": false,
+	}
+	for u, want := range cases {
+		if got := redirectAllowed(reg, u); got != want {
+			t.Errorf("redirectAllowed(%q) = %v, want %v", u, got, want)
+		}
+	}
+}

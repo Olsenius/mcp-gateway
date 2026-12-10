@@ -95,6 +95,29 @@ func validRedirect(u string) bool {
 	return p.Scheme == "http" && (host == "localhost" || host == "127.0.0.1" || host == "::1")
 }
 
+// redirectAllowed reports whether redirect matches one of the registered URIs.
+// Loopback redirects match on any port (RFC 8252 section 7.3), because native
+// clients such as Claude Code pick a free port each time they log in.
+func redirectAllowed(registered []string, redirect string) bool {
+	if slices.Contains(registered, redirect) {
+		return true
+	}
+	ru, err := url.Parse(redirect)
+	if err != nil || ru.Scheme != "http" || !validRedirect(redirect) {
+		return false
+	}
+	for _, reg := range registered {
+		cu, err := url.Parse(reg)
+		if err != nil || cu.Scheme != "http" {
+			continue
+		}
+		if cu.Hostname() == ru.Hostname() && cu.Path == ru.Path && cu.RawQuery == ru.RawQuery && cu.User.String() == ru.User.String() {
+			return true
+		}
+	}
+	return false
+}
+
 type registration struct {
 	RedirectURIs            []string `json:"redirect_uris"`
 	ClientName              string   `json:"client_name"`
@@ -278,7 +301,7 @@ func (g *gateway) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	if redirect == "" && len(c.RedirectURIs) == 1 {
 		redirect = c.RedirectURIs[0]
 	}
-	if !slices.Contains(c.RedirectURIs, redirect) {
+	if !redirectAllowed(c.RedirectURIs, redirect) {
 		g.renderError(w, "Invalid redirect_uri", "The address the app wants to send you back to is not registered: "+redirect)
 		return
 	}
